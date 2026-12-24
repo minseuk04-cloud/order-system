@@ -169,6 +169,66 @@ p.sub{color:var(--gray4);font-size:12px;margin-bottom:16px}
   #nav #syncBadge{margin-left:auto!important}
 }
 .hidden{display:none!important}
+/* 게스트: 열람·인쇄 전용 */
+body.guest [onclick*="saveMainOrder("],
+body.guest [onclick*="reloadFromDept("],
+body.guest [onclick*="clearMainInputs("],
+body.guest [onclick*="saveDeptOrder("],
+body.guest [onclick*="loadPrevDeptStock("],
+body.guest [onclick*="clearDeptInputs("],
+body.guest [onclick*="openAddVendor("],
+body.guest [onclick*="addVendor("],
+body.guest [onclick*="deleteVendor("],
+body.guest [onclick*="openAddProduct("],
+body.guest [onclick*="openEditProduct("],
+body.guest [onclick*="saveProduct("],
+body.guest [onclick*="toggleProduct("],
+body.guest [onclick*="deleteProduct("],
+body.guest [onclick*="moveProduct("],
+body.guest [onclick*="openImportExcel("],
+body.guest [onclick*="handleProdImport("],
+body.guest [onclick*="confirmProdImport("],
+body.guest [onclick*="exportProductsExcel("],
+body.guest [onclick*="deleteHist("],
+body.guest [onclick*="setMain("],
+body.guest [onclick*="setDept("],
+body.guest [onclick*="startRowDrag("],
+body.guest [onclick*="dlHistExcel("],
+body.guest [onclick*="dlHistPDF("],
+body.guest [onclick*="dlAll("],
+body.guest [onclick*="downloadExcel("],
+body.guest [onclick*="downloadPDF("],
+body.guest [onclick*="exportAllData("],
+body.guest [onclick*="importAllData("],
+body.guest [onclick*="resetAllData("],
+body.guest [onclick*="addDept("],
+body.guest [onclick*="removeDept("],
+body.guest [onclick*="saveInitialStock("],
+body.guest [onclick*="setInitStock("],
+body.guest [onclick*="confirmSetupImport("],
+body.guest [onclick*="saveNoticeSettings("],
+body.guest [onclick*="clearNoticeSettings("],
+body.guest [onclick*="createGuest("],
+body.guest [onclick*="revokeGuest("],
+body.guest #prodTbl th:first-child,body.guest #prodTbl td:first-child,
+body.guest #prodTbl th:last-child,body.guest #prodTbl td:last-child{display:none!important}
+body.guest .inp{pointer-events:none;border-color:transparent;background:transparent}
+#printBtn{display:none}
+body.guest #printBtn{display:inline-block}
+@media print{
+  @page{size:A4 landscape;margin:8mm}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body{background:#fff}
+  #nav,#guestBar,#toast,#loginOverlay,.modal-bg,.vf,.pg .btn,.split-2>:first-child{display:none!important}
+  .pg{padding:0}
+  .card,.stat{box-shadow:none}
+  .split-2{display:block}
+  .tbl-wrap,.max-tbl{max-height:none!important;overflow:visible!important;border:none}
+  .tbl{zoom:var(--pz,1)}
+  .tbl thead th{position:static!important}
+  .tbl tr{break-inside:avoid}
+  .inp{border:none!important;background:none!important}
+}
 /* 드래그 앤 드롭 */
 .drag-handle{cursor:grab;color:var(--gray3);font-size:16px;padding:0 6px;user-select:none;display:inline-block}
 .drag-handle:active{cursor:grabbing}
@@ -223,6 +283,7 @@ tr.just-moved{background:linear-gradient(90deg,#fff8e1,#fffde7)!important;outlin
   <div id="syncBadge" style="display:flex;align-items:center;gap:6px;font-size:11px;color:rgba(255,255,255,.7);margin-left:12px;white-space:nowrap">
     <span id="syncIcon">🔄</span><span id="syncText">연결 중...</span>
   </div>
+  <button id="printBtn" onclick="printView()" style="margin-left:10px;background:var(--teal);color:#fff;border:none;border-radius:6px;padding:6px 12px;font-size:11px;font-weight:700;cursor:pointer;font-family:inherit;white-space:nowrap">🖨 인쇄</button>
   <button id="lockBtn" onclick="doLogout()" title="로그인 / 로그아웃" style="margin-left:10px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:6px;padding:5px 10px;font-size:11px;cursor:pointer;font-family:inherit;white-space:nowrap">🔒 잠금</button>
 </div>
 
@@ -432,7 +493,7 @@ tr.just-moved{background:linear-gradient(90deg,#fff8e1,#fffde7)!important;outlin
   <!-- Step 5: 게스트 비밀번호 -->
   <div class="setup-step">
     <div class="flex mb8"><span class="step-num">5</span><span class="step-title">게스트 비밀번호 발급</span></div>
-    <p class="text-sm text-gray mb8">외부에 화면을 보여줄 때 쓰는 단기 비밀번호입니다. 기간이 지나면 자동으로 막히고, 게스트가 입력한 내용은 저장되지 않습니다.</p>
+    <p class="text-sm text-gray mb8">외부에 화면을 보여줄 때 쓰는 단기 비밀번호입니다. 기간이 지나면 자동으로 막히고, 게스트는 열람과 인쇄만 할 수 있습니다.</p>
     <div class="form-row">
       <div class="form-group"><label>이용 기간 (일)</label><input type="number" id="guestDays" min="1" max="90" value="7"></div>
       <div class="flex">
@@ -2416,7 +2477,6 @@ document.addEventListener('click',e=>{if(e.target.classList.contains('modal-bg')
 // TOAST
 // ============================================================
 function toast(msg,type='ok'){
-  if(IS_GUEST&&type==='ok'&&/저장|삭제|추가|수정/.test(msg)) msg+=' (체험용 · 실제로는 저장되지 않음)';
   const t=document.getElementById('toast');
   t.textContent=msg;t.className='show '+type;
   clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),3000);
@@ -2506,14 +2566,30 @@ async function endSession(msg){
   showLogin(msg);
 }
 
+const GUEST_BLOCK='saveMainOrder reloadFromDept clearMainInputs saveDeptOrder loadPrevDeptStock clearDeptInputs openAddVendor addVendor deleteVendor openAddProduct openEditProduct saveProduct toggleProduct deleteProduct moveProduct openImportExcel handleProdImport confirmProdImport exportProductsExcel deleteHist setMain setDept startRowDrag dlHistExcel dlHistPDF dlAll downloadExcel downloadPDF exportAllData importAllData resetAllData addDept removeDept saveInitialStock setInitStock confirmSetupImport saveNoticeSettings clearNoticeSettings createGuest revokeGuest'.split(' ');
+// 게스트는 열람·인쇄만: 버튼 숨김(CSS) + 기능 자체를 막음 + 입력 칸 키보드 입력 차단
+function lockForGuest(){
+  document.body.classList.add('guest');
+  GUEST_BLOCK.forEach(f=>{ window[f]=()=>toast('게스트는 열람과 인쇄만 할 수 있습니다','warn'); });
+  document.addEventListener('focusin',e=>{ if(e.target.matches('.inp')) e.target.blur(); });
+  document.addEventListener('beforeinput',e=>{ if(e.target.matches('.inp')) e.preventDefault(); },true);
+}
+// 지금 보고 있는 화면을 A4 가로 폭에 맞춰 인쇄
+function printView(){
+  let w=0; document.querySelectorAll('.pg.on .tbl').forEach(t=>w=Math.max(w,t.scrollWidth));
+  document.documentElement.style.setProperty('--pz',Math.min(1,1040/(w||1040)).toFixed(3));
+  window.print();
+}
+
 function startApp(){
   _started=true;
   AD=buildDefault();
   if(IS_GUEST){
-    document.querySelectorAll('.nt').forEach(b=>{ if(b.textContent.includes('초기 세팅')) b.style.display='none'; });
+    document.querySelectorAll('.nt').forEach(b=>{ if(/초기 세팅|다운로드/.test(b.textContent)) b.style.display='none'; });
     const g=document.getElementById('guestBar');
-    g.textContent='👀 게스트 모드 · '+fmtDT(GUEST_EXP)+'까지 이용 가능 · 입력해 볼 수 있지만 실제로 저장되지는 않습니다';
+    g.textContent='👀 게스트 모드 · '+fmtDT(GUEST_EXP)+'까지 이용 가능 · 열람과 인쇄만 할 수 있습니다';
     g.style.display='block';
+    lockForGuest();
     setInterval(()=>{ if(Date.now()>=GUEST_EXP) endSession('게스트 비밀번호의 이용 기간이 끝났습니다'); },30000);
   } else {
     // 로컬 캐시로 즉시 시작 (신버전 키 → 구버전 키)
