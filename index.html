@@ -161,6 +161,13 @@ p.sub{color:var(--gray4);font-size:12px;margin-bottom:16px}
 #toast.warn{border-left:4px solid var(--orange)}
 
 /* Utility */
+/* 좁은 창: 상단 메뉴를 두 줄로 (로그인 버튼이 잘리지 않게) */
+.logo{white-space:nowrap}
+@media(max-width:1150px){
+  #nav{height:auto;flex-wrap:wrap;padding:8px 12px;gap:6px}
+  #nav .navtabs{order:5;width:100%;overflow-x:auto}
+  #nav #syncBadge{margin-left:auto!important}
+}
 .hidden{display:none!important}
 /* 드래그 앤 드롭 */
 .drag-handle{cursor:grab;color:var(--gray3);font-size:16px;padding:0 6px;user-select:none;display:inline-block}
