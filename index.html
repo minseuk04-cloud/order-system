@@ -831,6 +831,8 @@ const auth = firebase.auth();
 // 병원 공통 계정 (Firebase 콘솔에서 이 이메일로 사용자 1개 생성). 화면에는 비밀번호만 입력합니다.
 const LOGIN_DOMAIN = 'receiving-management.firebaseapp.com';
 const LOGIN_EMAIL = 'order@'+LOGIN_DOMAIN;
+// Firebase는 6자리 미만 비밀번호를 받지 않으므로 4~5자리는 뒤에 이 글자를 붙여 로그인 (콘솔에는 '1234-order'처럼 등록)
+const SHORT_PW_SUFFIX='-order';
 let OPEN_MODE=false, _authMsg='', IS_GUEST=false, GUEST_EXP=0, _started=false;
 // 게스트 PC에는 발주 데이터를 남기지 않음
 function saveCache(){ if(!IS_GUEST) localStorage.setItem(STORE_KEY,JSON.stringify(AD)); }
@@ -2612,7 +2614,7 @@ async function doLogin(e){
   const pw=document.getElementById('loginPw').value;
   const err=document.getElementById('loginErr');
   const btn=document.getElementById('loginBtn');
-  if(!pw){err.textContent='비밀번호를 입력하세요';return;}
+  if(pw.length<4){err.textContent='비밀번호를 4자리 이상 입력하세요';return;}
   btn.disabled=true; btn.textContent='확인 중...'; err.textContent='';
   const g=pw.trim().toUpperCase().match(GUEST_RE);
   try{
@@ -2620,7 +2622,7 @@ async function doLogin(e){
     // 게스트는 브라우저를 닫으면 로그아웃, 병원 PC는 로그인 유지
     await auth.setPersistence(g?P.SESSION:P.LOCAL);
     if(g) await auth.signInWithEmailAndPassword('guest-'+g[1].toLowerCase()+'@'+LOGIN_DOMAIN,'GUEST-'+g[1]+'-'+g[2]);
-    else await auth.signInWithEmailAndPassword(LOGIN_EMAIL,pw);
+    else await auth.signInWithEmailAndPassword(LOGIN_EMAIL,pw.length<6?pw+SHORT_PW_SUFFIX:pw);
     document.getElementById('loginPw').value='';
   }catch(ex){
     const m={
