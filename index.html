@@ -7,6 +7,7 @@
 <!-- Firebase SDK -->
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.3.0/exceljs.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -185,7 +186,23 @@ tr.just-moved{background:linear-gradient(90deg,#fff8e1,#fffde7)!important;outlin
 </style>
 </head>
 <body>
+<!-- 로그인 화면 -->
+<div id="loginOverlay" style="position:fixed;inset:0;z-index:10000;background:linear-gradient(145deg,#0b1f38 0%,#0f2c50 60%,#0d3d34 100%);display:flex;align-items:center;justify-content:center;padding:20px">
+  <div style="background:#fff;border-radius:16px;width:380px;max-width:100%;padding:36px 32px 28px;text-align:center;box-shadow:0 12px 48px rgba(0,0,0,.35)">
+    <div style="font-size:40px;margin-bottom:6px">⚕</div>
+    <div style="font-size:18px;font-weight:700;color:#0f2744;margin-bottom:4px">소모품 발주 관리 시스템</div>
+    <div id="loginSub" style="font-size:12px;color:#667085;margin-bottom:22px">확인 중...</div>
+    <form id="loginForm" onsubmit="doLogin(event)" style="display:none">
+      <input id="loginPw" type="password" autocomplete="current-password" placeholder="비밀번호 입력" style="width:100%;border:1.5px solid #d0d5dd;border-radius:8px;padding:12px 14px;font-size:15px;font-family:inherit;outline:none;margin-bottom:10px">
+      <div id="loginErr" style="color:#d92d20;font-size:12px;min-height:18px;margin-bottom:8px"></div>
+      <button id="loginBtn" type="submit" style="width:100%;background:#0fa58a;color:#fff;border:none;border-radius:8px;padding:12px;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit">로그인</button>
+      <div style="font-size:11px;color:#98a2b3;margin-top:14px">병원 비밀번호 또는 게스트 비밀번호 · 문의: 원무과</div>
+    </form>
+  </div>
+</div>
 
+
+<div id="guestBar" style="display:none;background:#f79009;color:#fff;text-align:center;font-size:12px;font-weight:600;padding:7px 12px"></div>
 <div id="nav">
   <div class="logo"><em>⚕</em>소모품 발주 관리 시스템 <small>v2</small></div>
   <div class="navtabs">
@@ -199,6 +216,7 @@ tr.just-moved{background:linear-gradient(90deg,#fff8e1,#fffde7)!important;outlin
   <div id="syncBadge" style="display:flex;align-items:center;gap:6px;font-size:11px;color:rgba(255,255,255,.7);margin-left:12px;white-space:nowrap">
     <span id="syncIcon">🔄</span><span id="syncText">연결 중...</span>
   </div>
+  <button id="lockBtn" onclick="doLogout()" title="로그인 / 로그아웃" style="margin-left:10px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:6px;padding:5px 10px;font-size:11px;cursor:pointer;font-family:inherit;white-space:nowrap">🔒 잠금</button>
 </div>
 
 <!-- Firebase 연결 상태 토스트 (오버레이 없음) -->
@@ -404,9 +422,33 @@ tr.just-moved{background:linear-gradient(90deg,#fff8e1,#fffde7)!important;outlin
     </div>
   </div>
 
-  <!-- Step 5: 데이터 관리 -->
+  <!-- Step 5: 게스트 비밀번호 -->
+  <div class="setup-step">
+    <div class="flex mb8"><span class="step-num">5</span><span class="step-title">게스트 비밀번호 발급</span></div>
+    <p class="text-sm text-gray mb8">외부에 화면을 보여줄 때 쓰는 단기 비밀번호입니다. 기간이 지나면 자동으로 막히고, 게스트가 입력한 내용은 저장되지 않습니다.</p>
+    <div class="form-row">
+      <div class="form-group"><label>이용 기간 (일)</label><input type="number" id="guestDays" min="1" max="90" value="7"></div>
+      <div class="flex">
+        <button class="btn btn-g btn-sm" onclick="setGuestDays(1)">1일</button>
+        <button class="btn btn-g btn-sm" onclick="setGuestDays(3)">3일</button>
+        <button class="btn btn-g btn-sm" onclick="setGuestDays(7)">7일</button>
+        <button class="btn btn-g btn-sm" onclick="setGuestDays(10)">10일</button>
+        <button class="btn btn-g btn-sm" onclick="setGuestDays(30)">30일</button>
+      </div>
+      <div class="form-group"><label>메모 (선택)</label><input type="text" id="guestMemo" maxlength="40" placeholder="예: ○○병원 시연용"></div>
+      <button class="btn btn-p" id="guestBtn" onclick="createGuest()">🔑 비밀번호 생성</button>
+    </div>
+    <div id="guestResult" style="display:none;background:var(--teal-bg);border:1.5px solid var(--teal);border-radius:8px;padding:14px 16px;margin-bottom:12px">
+      <div class="flex" style="flex-wrap:wrap"><strong id="guestCode" style="font-family:'IBM Plex Mono',monospace;font-size:20px;user-select:all"></strong>
+      <button class="btn btn-s btn-sm" onclick="copyGuestCode()">복사</button><span id="guestCodeExp" class="text-sm"></span></div>
+      <div class="text-sm" style="margin-top:6px;color:var(--red)">이 비밀번호는 지금만 표시됩니다. 복사해 두세요.</div>
+    </div>
+    <div id="guestList" class="tbl-wrap text-sm" style="padding:8px"></div>
+  </div>
+
+  <!-- Step 6: 데이터 관리 -->
   <div class="setup-step" style="border-left-color:var(--red)">
-    <div class="flex mb8"><span class="step-num" style="background:var(--red)">5</span><span class="step-title">데이터 관리</span></div>
+    <div class="flex mb8"><span class="step-num" style="background:var(--red)">6</span><span class="step-title">데이터 관리</span></div>
     <div class="flex">
       <button class="btn btn-g btn-sm" onclick="exportAllData()">💾 전체 데이터 백업</button>
       <button class="btn btn-g btn-sm" onclick="document.getElementById('importDataFile').click()">📂 백업 데이터 복원</button>
@@ -717,6 +759,13 @@ const firebaseConfig = {
 };
 firebase.initializeApp(firebaseConfig);
 const db = firebase.firestore();
+const auth = firebase.auth();
+// 병원 공통 계정 (Firebase 콘솔에서 이 이메일로 사용자 1개 생성). 화면에는 비밀번호만 입력합니다.
+const LOGIN_DOMAIN = 'receiving-management.firebaseapp.com';
+const LOGIN_EMAIL = 'order@'+LOGIN_DOMAIN;
+let OPEN_MODE=false, _authMsg='', IS_GUEST=false, GUEST_EXP=0, _started=false;
+// 게스트 PC에는 발주 데이터를 남기지 않음
+function saveCache(){ if(!IS_GUEST) localStorage.setItem(STORE_KEY,JSON.stringify(AD)); }
 const STORE_KEY = 'orderMgrV2_fb';
 
 // 고유 ID 생성 (Firebase 교체 시 삭제된 함수 복구)
@@ -797,7 +846,7 @@ function loadData(){
         document.getElementById('loadingText').textContent='부서 주문 불러오는 중...';
         AD.deptOrders={};
         doSnap.forEach(doc=>{AD.deptOrders[doc.id]=doc.data();});
-        localStorage.setItem(STORE_KEY,JSON.stringify(AD));
+        saveCache();
         clearTimeout(forceStart);
         setSyncStatus('ok');
         hideLoader();
@@ -815,47 +864,48 @@ function loadData(){
 }
 
 // config 저장
-async function fbSaveConfig(){
+async function fbSaveConfig(){if(IS_GUEST)return;
   try{
     setSyncStatus('saving');
     await db.collection('orderSys').doc('config').set({
       products:AD.products,
       departments:AD.departments,
       initialStock:AD.initialStock,
+      notice:AD.notice||{},
       updatedAt:new Date().toISOString()
     });
-    localStorage.setItem(STORE_KEY,JSON.stringify(AD));
+    saveCache();
     setSyncStatus('saved');
-  }catch(e){console.error(e);setSyncStatus('error');localStorage.setItem(STORE_KEY,JSON.stringify(AD));}
+  }catch(e){console.error(e);setSyncStatus('error');onDenied(e);saveCache();}
 }
 
 // 메인 발주 저장
-async function fbSaveMainOrder(date){
+async function fbSaveMainOrder(date){if(IS_GUEST)return;
   try{
     setSyncStatus('saving');
     await db.collection('mainOrders').doc(date).set(AD.mainOrders[date]);
-    localStorage.setItem(STORE_KEY,JSON.stringify(AD));
+    saveCache();
     setSyncStatus('saved');
-  }catch(e){console.error(e);setSyncStatus('error');}
+  }catch(e){console.error(e);setSyncStatus('error');onDenied(e);}
 }
 
 // 부서 주문 저장
 // keys: 이번에 변경된 최상위 키만 전달 (없으면 해당 날짜 전체 키)
 // merge:true 이므로 다른 부서(예: 2W, 6W)의 기존 데이터는 보존됨
-async function fbSaveDeptOrder(date, keys){
+async function fbSaveDeptOrder(date, keys){if(IS_GUEST)return;
   try{
     setSyncStatus('saving');
     const payload={};
     const targetKeys = keys || Object.keys(AD.deptOrders[date]||{});
     targetKeys.forEach(k=>{ payload[k]=AD.deptOrders[date][k]; });
     await db.collection('deptOrders').doc(date).set(payload, {merge:true});
-    localStorage.setItem(STORE_KEY,JSON.stringify(AD));
+    saveCache();
     setSyncStatus('saved');
-  }catch(e){console.error(e);setSyncStatus('error');}
+  }catch(e){console.error(e);setSyncStatus('error');onDenied(e);}
 }
 
-async function fbDeleteMainOrder(date){try{await db.collection('mainOrders').doc(date).delete();}catch(e){console.error(e);}}
-async function fbDeleteDeptOrder(date){try{await db.collection('deptOrders').doc(date).delete();}catch(e){console.error(e);}}
+async function fbDeleteMainOrder(date){if(IS_GUEST)return;try{await db.collection('mainOrders').doc(date).delete();}catch(e){console.error(e);}}
+async function fbDeleteDeptOrder(date){if(IS_GUEST)return;try{await db.collection('deptOrders').doc(date).delete();}catch(e){console.error(e);}}
 
 // ============================================================
 // 발주일 공지 시스템
@@ -1134,7 +1184,7 @@ function syncMainToDeptOrders(date){
       // else: 메인이 0 → 부서 데이터 보존 (덮어쓰지 않음)
     });
   });
-  localStorage.setItem(STORE_KEY,JSON.stringify(AD));
+  saveCache();
   // ★ Firebase에도 반영 (merge:true 이므로 부서가 직접 입력/저장한 다른 값은 보존됨)
   fbSaveDeptOrder(date, depts);
 }
@@ -1375,7 +1425,7 @@ function autoUpdateMainOrderFromDept(date, changedDept){
   // 메인 발주 업데이트 + Firebase 저장
   AD.mainOrders[date]={savedAt:new Date().toISOString(), data:mData};
   fbSaveMainOrder(date);
-  localStorage.setItem(STORE_KEY, JSON.stringify(AD));
+  saveCache();
 }
 
 function loadDeptOrder(dept, date){
@@ -1512,7 +1562,7 @@ function deleteHist(date){
   if(!confirm(`${date} ${label} 내역을 삭제하시겠습니까?`))return;
   if(histTab==='main'){delete AD.mainOrders[date];fbDeleteMainOrder(date);}
   else{delete AD.deptOrders[date];fbDeleteDeptOrder(date);}
-  localStorage.setItem(STORE_KEY,JSON.stringify(AD));
+  saveCache();
   renderHistList();refreshDLDates();
   document.getElementById('histDetail').innerHTML='<div style="text-align:center;color:var(--gray3);padding:40px;font-size:14px">📋 목록에서 날짜를 선택하세요</div>';
   toast(`삭제 완료`,'ok');
@@ -1998,6 +2048,7 @@ function importAllData(input){
 }
 
 function resetAllData(){
+  if(IS_GUEST)return;
   if(!confirm('모든 데이터를 초기화하시겠습니까?\n이 작업은 되돌릴 수 없습니다.'))return;
   if(!confirm('정말로 초기화하시겠습니까?'))return;
   AD=buildDefault();
@@ -2324,7 +2375,7 @@ function goPage(page, btn){
   if(page==='history'){renderHistList();}
   if(page==='download'){refreshDLDates();renderDLCards();}
   if(page==='product'){renderVendorList();renderProductList();}
-  if(page==='setup'){renderDeptTags();renderSetupTable();loadNoticeSettingsUI();}
+  if(page==='setup'){renderDeptTags();renderSetupTable();loadNoticeSettingsUI();renderGuests();}
   if(page==='dept'){
     applyNoticeDateLock(); // 날짜 잠금 먼저
     renderDeptPage();      // 그 후 데이터 로드
@@ -2358,6 +2409,7 @@ document.addEventListener('click',e=>{if(e.target.classList.contains('modal-bg')
 // TOAST
 // ============================================================
 function toast(msg,type='ok'){
+  if(IS_GUEST&&type==='ok'&&/저장|삭제|추가|수정/.test(msg)) msg+=' (체험용 · 실제로는 저장되지 않음)';
   const t=document.getElementById('toast');
   t.textContent=msg;t.className='show '+type;
   clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),3000);
@@ -2388,7 +2440,7 @@ function initApp(buildTables=true){
   };
   // 공지 팝업 표시 + 날짜 잠금 적용
   applyNoticeDateLock();
-  setTimeout(()=>showNoticePopup(),600); // 앱 렌더 후 팝업
+  setTimeout(()=>{if(!IS_GUEST)showNoticePopup();},600); // 앱 렌더 후 팝업
 
   document.getElementById('deptDate').onchange=function(){
     renderDeptPage();
@@ -2398,28 +2450,199 @@ function initApp(buildTables=true){
   };
 }
 
-window.addEventListener('load',()=>{
-  // 1단계: 로컬 캐시로 앱 즉시 시작 (신버전 키 → 구버전 키 순으로 확인)
-  try{
-    let loaded=false;
-    // 신버전 키 먼저
-    const s=localStorage.getItem(STORE_KEY);
-    if(s){const p=JSON.parse(s);if(p&&p.products&&p.products.length){AD=p;loaded=true;console.log('로컬 캐시(신) 로드');}}
-    // 구버전 키 폴백 (데이터 유실 방지)
-    if(!loaded){
-      const sOld=localStorage.getItem('orderMgrV2');
-      if(sOld){const p=JSON.parse(sOld);if(p&&p.products&&p.products.length){AD=p;localStorage.setItem(STORE_KEY,sOld);loaded=true;console.log('로컬 캐시(구) 복구');}}
-    }
-    if(!loaded) AD=buildDefault();
-  }catch(_){ AD=buildDefault(); }
-  initApp(); // 앱 즉시 시작
+function showLogin(msg){
+  document.getElementById('loginOverlay').style.display='flex';
+  document.getElementById('loginSub').textContent='비밀번호를 입력하세요';
+  document.getElementById('loginForm').style.display='block';
+  if(msg) document.getElementById('loginErr').textContent=msg;
+  document.getElementById('loginPw').focus();
+}
 
-  // 2단계: Firebase 백그라운드 동기화
-  setSyncStatus('saving');
-  setTimeout(()=>{
-    loadFirebaseData();
-  }, 500); // 앱 렌더링 후 연결 시도
+window.addEventListener('load',()=>{
+  auth.onAuthStateChanged(async user=>{
+    if(!user){
+      if(_started){ if(!OPEN_MODE) location.reload(); return; }
+      // 보안 규칙이 아직 열려 있으면 로그인 없이 시작, 규칙이 잠기면 자동으로 비밀번호 화면
+      if(!_authMsg){
+        let locked=localStorage.getItem('orderLocked')==='1';
+        try{ await db.collection('orderSys').doc('config').get(); locked=false; localStorage.removeItem('orderLocked'); }
+        catch(e){ if(e.code==='permission-denied'){ locked=true; localStorage.setItem('orderLocked','1'); } }
+        if(auth.currentUser||_started) return;
+        if(!locked){ OPEN_MODE=true; document.getElementById('lockBtn').textContent='🔑 로그인'; startApp(); return; }
+      }
+      let m=''; try{m=sessionStorage.getItem('loginMsg')||'';sessionStorage.removeItem('loginMsg');}catch(_){}
+      showLogin(m);
+      return;
+    }
+    if(_started){
+      if(user.email!==LOGIN_EMAIL){ location.reload(); return; }
+      // 작업 중 로그인한 경우: 입력하던 화면을 그대로 유지
+      OPEN_MODE=false; document.getElementById('lockBtn').textContent='🔒 잠금';
+      document.getElementById('loginOverlay').style.display='none'; setSyncStatus('ok');
+      toast('로그인되었습니다. 저장 중이었다면 저장을 한 번 더 눌러 주세요','ok'); return;
+    }
+    if(user.email===LOGIN_EMAIL){ startApp(); return; }
+    // 게스트: 발급 기록과 만료일 확인 (실제 차단은 Firestore 규칙이 서버에서 수행)
+    try{
+      const s=await db.collection('guests').doc(user.uid).get();
+      const exp=s.exists?s.data().expiresAt.toMillis():0;
+      if(exp<=Date.now()){ await endSession(s.exists?'게스트 비밀번호의 이용 기간이 끝났습니다':'사용할 수 없는 게스트 비밀번호입니다'); return; }
+      IS_GUEST=true; GUEST_EXP=exp; startApp();
+    }catch(e){ console.error(e); await endSession('게스트 확인에 실패했습니다. 잠시 후 다시 시도하세요'); }
+  });
 });
+
+// 메시지를 남기고 로그아웃 → 로그인 화면으로
+async function endSession(msg){
+  if(_started){ try{sessionStorage.setItem('loginMsg',msg);}catch(_){} }
+  _authMsg=msg; await auth.signOut();
+  showLogin(msg);
+}
+
+function startApp(){
+  _started=true;
+  AD=buildDefault();
+  if(IS_GUEST){
+    document.querySelectorAll('.nt').forEach(b=>{ if(b.textContent.includes('초기 세팅')) b.style.display='none'; });
+    const g=document.getElementById('guestBar');
+    g.textContent='👀 게스트 모드 · '+fmtDT(GUEST_EXP)+'까지 이용 가능 · 입력해 볼 수 있지만 실제로 저장되지는 않습니다';
+    g.style.display='block';
+    setInterval(()=>{ if(Date.now()>=GUEST_EXP) endSession('게스트 비밀번호의 이용 기간이 끝났습니다'); },30000);
+  } else {
+    // 로컬 캐시로 즉시 시작 (신버전 키 → 구버전 키)
+    try{
+      for(const k of [STORE_KEY,'orderMgrV2']){
+        const p=JSON.parse(localStorage.getItem(k)||'null');
+        if(p&&p.products&&p.products.length){ AD=p; break; }
+      }
+    }catch(_){}
+  }
+  initApp();
+  document.getElementById('loginOverlay').style.display='none';
+  setSyncStatus('saving');
+  loadFirebaseData();
+}
+
+const GUEST_RE=/^GUEST-?([A-Z0-9]{4})-?([A-Z0-9]{8})$/;
+async function doLogin(e){
+  e.preventDefault();
+  const pw=document.getElementById('loginPw').value;
+  const err=document.getElementById('loginErr');
+  const btn=document.getElementById('loginBtn');
+  if(!pw){err.textContent='비밀번호를 입력하세요';return;}
+  btn.disabled=true; btn.textContent='확인 중...'; err.textContent='';
+  const g=pw.trim().toUpperCase().match(GUEST_RE);
+  try{
+    const P=firebase.auth.Auth.Persistence;
+    // 게스트는 브라우저를 닫으면 로그아웃, 병원 PC는 로그인 유지
+    await auth.setPersistence(g?P.SESSION:P.LOCAL);
+    if(g) await auth.signInWithEmailAndPassword('guest-'+g[1].toLowerCase()+'@'+LOGIN_DOMAIN,'GUEST-'+g[1]+'-'+g[2]);
+    else await auth.signInWithEmailAndPassword(LOGIN_EMAIL,pw);
+    document.getElementById('loginPw').value='';
+  }catch(ex){
+    const m={
+      'auth/wrong-password':'비밀번호가 올바르지 않습니다',
+      'auth/invalid-credential':'비밀번호가 올바르지 않습니다',
+      'auth/invalid-login-credentials':'비밀번호가 올바르지 않습니다',
+      'auth/user-not-found':g?'비밀번호가 올바르지 않습니다':'로그인 계정이 아직 만들어지지 않았습니다 (관리자 문의)',
+      'auth/too-many-requests':'시도가 너무 많습니다. 잠시 후 다시 시도하세요',
+      'auth/operation-not-allowed':'이메일/비밀번호 로그인이 꺼져 있습니다 (관리자 문의)',
+      'auth/network-request-failed':'인터넷 연결을 확인하세요'
+    };
+    err.textContent=m[ex.code]||('로그인 오류: '+(ex.code||ex.message));
+  }
+  btn.disabled=false; btn.textContent='로그인';
+}
+
+// 로그인 없이 쓰던 중 서버가 잠긴 경우
+function onDenied(e){
+  if(e&&e.code==='permission-denied'&&OPEN_MODE){ localStorage.setItem('orderLocked','1'); showLogin('비밀번호 로그인이 시작되었습니다. 로그인 후 저장을 다시 눌러 주세요'); }
+}
+function doLogout(){
+  if(OPEN_MODE){ showLogin(''); return; }
+  if(!confirm('로그아웃하시겠습니까?'))return;
+  auth.signOut();
+}
+
+// ============================================================
+// 게스트 비밀번호 발급 / 관리
+// ============================================================
+function fmtDT(ms){ return new Date(ms).toLocaleString('ko-KR',{year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'}); }
+function randCode(n){
+  const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 헷갈리는 I,O,0,1 제외 (32자)
+  return [...crypto.getRandomValues(new Uint8Array(n))].map(x=>A[x%32]).join('');
+}
+function setGuestDays(n){ document.getElementById('guestDays').value=n; }
+
+async function createGuest(){
+  if(IS_GUEST) return;
+  const days=+document.getElementById('guestDays').value;
+  const memo=document.getElementById('guestMemo').value.trim();
+  if(!Number.isInteger(days)||days<1||days>90){toast('이용 기간은 1~90일로 입력하세요','err');return;}
+  const btn=document.getElementById('guestBtn');
+  btn.disabled=true;
+  let u=null;
+  try{
+    // 별도 연결로 계정을 만들어 현재 로그인은 그대로 유지
+    const app2=firebase.apps.find(a=>a.name==='guestMaker')||firebase.initializeApp(firebaseConfig,'guestMaker');
+    const auth2=app2.auth();
+    await auth2.setPersistence(firebase.auth.Auth.Persistence.NONE);
+    const id=randCode(4), code='GUEST-'+id+'-'+randCode(8);
+    u=(await auth2.createUserWithEmailAndPassword('guest-'+id.toLowerCase()+'@'+LOGIN_DOMAIN,code)).user;
+    const exp=Date.now()+days*86400000;
+    await db.collection('guests').doc(u.uid).set({
+      label:'GUEST-'+id, memo, days,
+      createdAt:firebase.firestore.Timestamp.now(),
+      expiresAt:firebase.firestore.Timestamp.fromMillis(exp)
+    });
+    u=null; auth2.signOut();
+    document.getElementById('guestCode').textContent=code;
+    document.getElementById('guestCodeExp').textContent=fmtDT(exp)+'까지 ('+days+'일)';
+    document.getElementById('guestResult').style.display='block';
+    document.getElementById('guestMemo').value='';
+    toast('✓ 게스트 비밀번호 생성 완료','ok');
+    renderGuests();
+  }catch(e){
+    console.error(e);
+    if(u) u.delete().catch(()=>{});
+    toast(e.code==='auth/email-already-in-use'?'다시 한 번 눌러 주세요':'생성 실패: '+(e.code||e.message),'err');
+  }
+  btn.disabled=false;
+}
+
+async function copyGuestCode(){
+  try{ await navigator.clipboard.writeText(document.getElementById('guestCode').textContent); toast('✓ 복사했습니다','ok'); }
+  catch(_){ toast('복사가 막혀 있습니다. 직접 선택해 복사하세요','err'); }
+}
+
+async function renderGuests(){
+  const el=document.getElementById('guestList');
+  if(!el||IS_GUEST) return;
+  try{
+    const s=await db.collection('guests').get();
+    const rows=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>b.createdAt.toMillis()-a.createdAt.toMillis());
+    el.replaceChildren();
+    if(!rows.length){ el.textContent='발급한 게스트 비밀번호가 없습니다'; return; }
+    const t=document.createElement('table'); t.className='tbl';
+    t.innerHTML='<thead><tr><th>구분</th><th>메모</th><th>만료 일시</th><th>상태</th><th>관리</th></tr></thead>';
+    const tb=t.createTBody();
+    rows.forEach(r=>{
+      const live=r.expiresAt.toMillis()>Date.now(), tr=tb.insertRow();
+      [r.label+'-****',r.memo||'-',fmtDT(r.expiresAt.toMillis()),live?'사용 가능':'만료'].forEach(x=>{const c=tr.insertCell();c.textContent=x;c.style.textAlign='center';});
+      const b=document.createElement('button');
+      b.className='btn btn-r btn-xs'; b.textContent=live?'즉시 차단':'기록 삭제';
+      b.onclick=()=>revokeGuest(r.id,live);
+      const c=tr.insertCell(); c.style.textAlign='center'; c.append(b);
+    });
+    el.append(t);
+  }catch(e){ console.error(e); el.textContent='목록을 불러오지 못했습니다 ('+(e.code||e.message)+')'; }
+}
+
+async function revokeGuest(id,live){
+  if(!confirm(live?'이 게스트 비밀번호를 지금 바로 차단하시겠습니까?':'만료된 기록을 삭제하시겠습니까?'))return;
+  try{ await db.collection('guests').doc(id).delete(); toast('✓ 처리했습니다','ok'); renderGuests(); }
+  catch(e){ toast('처리 실패: '+(e.code||e.message),'err'); }
+}
 
 function loadFirebaseData(){
   document.getElementById('syncText').textContent='Firebase 연결 중...';
@@ -2431,6 +2654,13 @@ function loadFirebaseData(){
           AD.products=cfg.products;
           AD.departments=cfg.departments||AD.departments;
           AD.initialStock=cfg.initialStock||{};
+        }
+        if(cfg.notice&&JSON.stringify(cfg.notice)!==JSON.stringify(AD.notice||{})){
+          AD.notice=cfg.notice;
+          const _d0=document.getElementById('deptDate').value;
+          applyNoticeDateLock();
+          if(document.getElementById('deptDate').value!==_d0) renderDeptPage(); // 날짜가 바뀌면 표도 그 날짜로
+          if(!IS_GUEST) showNoticePopup();
         }
       } else {
         fbSaveConfig();
@@ -2460,7 +2690,7 @@ function loadFirebaseData(){
       Object.keys(AD.deptOrders||{}).forEach(date=>{
         if(!fbDept[date]) fbSaveDeptOrder(date);
       });
-      localStorage.setItem(STORE_KEY,JSON.stringify(AD));
+      saveCache();
       setSyncStatus('ok');
       // ★ 수정: Firebase 로드 후 applyNoticeDateLock 제거 (입력 중 데이터 보호)
       // Firebase 데이터로 화면 갱신
@@ -2475,6 +2705,7 @@ function loadFirebaseData(){
     })
     .catch(e=>{
       console.error('Firebase 연결 실패:',e);
+      if(IS_GUEST){ endSession('게스트 이용 기간이 끝났거나 접근이 해제되었습니다'); return; }
       setSyncStatus('offline');
       toast('📴 Firebase 연결 실패 — 로컬 모드로 실행 중','warn');
     });
